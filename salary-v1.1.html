@@ -1,0 +1,922 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>勤怠・給与計算ツール</title>
+<style>
+  :root {
+    --bg: #f5f7fa;
+    --card: #ffffff;
+    --text: #1f2937;
+    --sub: #667085;
+    --line: #d9e2ec;
+    --accent: #8bb8e8;
+    --accent-strong: #5d95d6;
+    --accent-soft: #eef6ff;
+    --sun-bg: #fff4f4;
+    --sun-text: #c2413b;
+    --sat-bg: #f0f7ff;
+    --sat-text: #2563a8;
+    --error-bg: #fff1f1;
+    --error-text: #b42318;
+    --ok-bg: #f2f7ff;
+    --shadow: 0 10px 24px rgba(31, 41, 55, .07);
+    --radius: 16px;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    color: var(--text);
+    background:
+      radial-gradient(circle at top left, rgba(139, 184, 232, .22), transparent 34rem),
+      var(--bg);
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    line-height: 1.6;
+  }
+
+  header { padding: 26px 16px 12px; }
+  main { padding: 0 16px 36px; }
+  .wrap { width: min(980px, 100%); margin: 0 auto; }
+
+  h1 {
+    margin: 0 0 4px;
+    font-size: clamp(1.45rem, 4vw, 2rem);
+    letter-spacing: .03em;
+  }
+
+  .lead { margin: 0; color: var(--sub); font-size: .92rem; }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 16px;
+    margin-top: 14px;
+  }
+
+  .section-title {
+    margin: 0 0 12px;
+    font-size: 1rem;
+    letter-spacing: .02em;
+  }
+
+  .form-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    align-items: end;
+  }
+
+  .button-row,
+  .footer-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+
+  label {
+    display: block;
+    font-size: .82rem;
+    color: var(--sub);
+    margin-bottom: 4px;
+  }
+
+  input,
+  select,
+  textarea,
+  button { font: inherit; }
+
+  input,
+  select,
+  textarea {
+    width: 100%;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: #fff;
+    color: var(--text);
+    padding: 10px 11px;
+    outline: none;
+  }
+
+  input:focus,
+  select:focus,
+  textarea:focus {
+    border-color: var(--accent-strong);
+    box-shadow: 0 0 0 3px rgba(93, 149, 214, .15);
+  }
+
+  input[type="number"] { text-align: right; }
+
+  button {
+    border: 1px solid transparent;
+    border-radius: 999px;
+    padding: 10px 14px;
+    background: var(--accent);
+    color: #102033;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform .06s ease, filter .12s ease;
+  }
+
+  button:hover { filter: brightness(.98); }
+  button:active { transform: translateY(1px); }
+
+  button.secondary {
+    background: #eef2f7;
+    color: #223044;
+    border-color: #d8e1ec;
+  }
+
+  button.copy {
+    background: var(--accent-soft);
+    color: #224f85;
+    border-color: #c8ddf5;
+  }
+
+  .hint {
+    margin-top: 8px;
+    color: var(--sub);
+    font-size: .82rem;
+  }
+
+  .status {
+    min-height: 1.4em;
+    margin-top: 10px;
+    font-size: .85rem;
+    color: var(--sub);
+  }
+
+  .days-list {
+    display: grid;
+    gap: 8px;
+  }
+
+  .day-row {
+    display: grid;
+    grid-template-columns: 84px minmax(170px, 1fr) minmax(180px, 1.1fr);
+    gap: 10px;
+    align-items: center;
+    border: 1px solid var(--line);
+    background: #fff;
+    border-radius: 14px;
+    padding: 10px;
+  }
+
+  .day-label {
+    font-weight: 800;
+    text-align: center;
+    border-radius: 12px;
+    padding: 9px 6px;
+    background: #f8fafc;
+    white-space: nowrap;
+  }
+
+  .day-row.sat .day-label {
+    background: var(--sat-bg);
+    color: var(--sat-text);
+  }
+
+  .day-row.sun .day-label {
+    background: var(--sun-bg);
+    color: var(--sun-text);
+  }
+
+  .custom-box { display: none; }
+  .custom-box.show { display: block; }
+
+  .custom-inner {
+    display: grid;
+    grid-template-columns: 86px minmax(0, 1fr);
+    gap: 8px;
+    align-items: center;
+  }
+
+  .custom-inner label { margin: 0; color: var(--sub); }
+
+  .summary-box {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .summary-item {
+    background: var(--ok-bg);
+    border: 1px solid #d7e8fb;
+    border-radius: 14px;
+    padding: 12px;
+  }
+
+  .summary-item .label { color: var(--sub); font-size: .8rem; }
+
+  .summary-item .value {
+    font-size: 1.25rem;
+    font-weight: 900;
+    margin-top: 2px;
+  }
+
+  .inline-warning {
+    display: none;
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--error-bg);
+    color: var(--error-text);
+    font-weight: 700;
+    font-size: .9rem;
+  }
+
+  .inline-warning.show { display: block; }
+
+  .output-area {
+    min-height: 220px;
+    resize: vertical;
+    background: #fbfdff;
+    color: var(--text);
+    white-space: pre;
+  }
+
+  .empty-note {
+    color: var(--sub);
+    text-align: center;
+    padding: 24px 8px;
+    border: 1px dashed var(--line);
+    border-radius: 14px;
+    background: rgba(255,255,255,.6);
+  }
+
+  .footer-actions { margin: 12px 0 10px; }
+
+  @media (max-width: 760px) {
+    header { padding-top: 22px; }
+    main { padding-inline: 12px; }
+
+    .card {
+      padding: 14px;
+      border-radius: 14px;
+    }
+
+    .form-grid { grid-template-columns: 1fr 1fr; }
+
+    .button-row button,
+    .footer-actions button {
+      flex: 1 1 140px;
+      padding-inline: 10px;
+    }
+
+    .day-row {
+      grid-template-columns: 1fr;
+      gap: 8px;
+      padding: 12px;
+    }
+
+    .day-label {
+      text-align: left;
+      padding: 8px 10px;
+    }
+
+    .custom-inner {
+      grid-template-columns: 1fr;
+      gap: 4px;
+    }
+
+    .summary-box { grid-template-columns: 1fr; }
+  }
+
+  @media (max-width: 420px) {
+    .form-grid { grid-template-columns: 1fr; }
+    .button-row button,
+    .footer-actions button { flex-basis: 100%; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>勤怠・給与計算ツール</h1>
+    <p class="lead">勤務時間と交通費から、月ごとの給与目安を計算します。</p>
+  </div>
+</header>
+
+<main>
+  <div class="wrap">
+    <section class="card" aria-labelledby="monthTitle">
+      <h2 id="monthTitle" class="section-title">対象月</h2>
+      <div class="form-grid">
+        <div>
+          <label for="yearInput">年</label>
+          <input id="yearInput" type="number" inputmode="numeric" min="1900" max="2200" placeholder="例: 2026">
+        </div>
+        <div>
+          <label for="monthInput">月</label>
+          <select id="monthInput">
+            <option value="">未選択</option>
+            <option value="1">1月</option>
+            <option value="2">2月</option>
+            <option value="3">3月</option>
+            <option value="4">4月</option>
+            <option value="5">5月</option>
+            <option value="6">6月</option>
+            <option value="7">7月</option>
+            <option value="8">8月</option>
+            <option value="9">9月</option>
+            <option value="10">10月</option>
+            <option value="11">11月</option>
+            <option value="12">12月</option>
+          </select>
+        </div>
+        <div class="button-row" style="grid-column: span 2;">
+          <button id="generateBtn" type="button">日付生成</button>
+          <button id="resetAttendanceBtn" type="button" class="secondary">勤怠だけリセット</button>
+          <button id="clearStorageBtn" type="button" class="secondary">保存データを削除</button>
+        </div>
+      </div>
+      <div id="status" class="status"></div>
+    </section>
+
+    <section class="card" aria-labelledby="moneyTitle">
+      <h2 id="moneyTitle" class="section-title">計算条件</h2>
+      <div class="form-grid">
+        <div>
+          <label for="wageInput">時給</label>
+          <input id="wageInput" type="number" inputmode="numeric" min="1" step="1" placeholder="例: 1300">
+        </div>
+        <div>
+          <label for="fareInput">交通費 / 日</label>
+          <input id="fareInput" type="number" inputmode="numeric" min="0" step="1" placeholder="例: 500">
+        </div>
+      </div>
+      <p class="hint">交通費は、出勤扱いの日数分だけ加算します。</p>
+    </section>
+
+    <section class="card" aria-labelledby="attendanceTitle">
+      <h2 id="attendanceTitle" class="section-title">日別勤怠入力</h2>
+      <div id="daysList" class="days-list">
+        <div class="empty-note">年と月を入力して「日付生成」を押してください。</div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="summaryTitle">
+      <h2 id="summaryTitle" class="section-title">簡易集計</h2>
+      <div class="summary-box">
+        <div class="summary-item">
+          <div class="label">労働時間</div>
+          <div id="totalHours" class="value">0h</div>
+        </div>
+        <div class="summary-item">
+          <div class="label">出勤日数</div>
+          <div id="workDays" class="value">0日</div>
+        </div>
+      </div>
+      <div id="inputWarning" class="inline-warning">※直接入力にエラーがあります</div>
+
+      <div class="footer-actions">
+        <button id="outputBtn" type="button">テキスト出力</button>
+        <button id="copyBtn" type="button" class="copy">コピーする</button>
+      </div>
+
+      <label for="outputText">出力結果</label>
+      <textarea id="outputText" class="output-area" readonly placeholder="ここに出力結果が表示されます。"></textarea>
+    </section>
+  </div>
+</main>
+
+<script>
+(() => {
+  "use strict";
+
+  const SETTINGS_KEY = "salary_v1_settings";
+  const DRAFT_KEY = "salary_v1_draft";
+  const weekdays = ["日", "月", "火", "水", "木", "金", "土"];
+
+  const shiftMap = {
+    "9-16": { label: "9-16（6h）", output: "9-16", hours: 6, isWork: true },
+    "9-13": { label: "9-13（4h）", output: "9-13", hours: 4, isWork: true },
+    "13-16": { label: "13-16（3h）", output: "13-16", hours: 3, isWork: true }
+  };
+
+  const els = {
+    year: document.getElementById("yearInput"),
+    month: document.getElementById("monthInput"),
+    wage: document.getElementById("wageInput"),
+    fare: document.getElementById("fareInput"),
+    generate: document.getElementById("generateBtn"),
+    resetAttendance: document.getElementById("resetAttendanceBtn"),
+    clearStorage: document.getElementById("clearStorageBtn"),
+    daysList: document.getElementById("daysList"),
+    totalHours: document.getElementById("totalHours"),
+    workDays: document.getElementById("workDays"),
+    output: document.getElementById("outputText"),
+    outputBtn: document.getElementById("outputBtn"),
+    copyBtn: document.getElementById("copyBtn"),
+    inputWarning: document.getElementById("inputWarning"),
+    status: document.getElementById("status")
+  };
+
+  let rows = [];
+  let generatedYear = "";
+  let generatedMonth = "";
+
+  init();
+
+  function init() {
+    loadSettings();
+
+    const draft = loadDraft();
+    if (draft && Array.isArray(draft.rows) && draft.rows.length) {
+      const restore = confirm("前回の入力データがあります。\n勤怠内容も復元しますか？");
+      if (restore) {
+        restoreDraft(draft);
+        setStatus("前回の入力データを復元しました。");
+      } else {
+        removeDraft();
+        setStatus("時給と交通費のみ復元しました。");
+      }
+    }
+
+    bindEvents();
+    updateSummary();
+  }
+
+  function bindEvents() {
+    els.generate.addEventListener("click", handleGenerate);
+    els.resetAttendance.addEventListener("click", handleAttendanceReset);
+    els.clearStorage.addEventListener("click", handleClearStorage);
+    els.outputBtn.addEventListener("click", handleOutput);
+    els.copyBtn.addEventListener("click", handleCopy);
+
+    [els.wage, els.fare].forEach(input => {
+      input.addEventListener("input", () => {
+        saveSettings();
+        updateSummary();
+        saveDraftIfNeeded();
+      });
+    });
+
+    [els.year, els.month].forEach(input => {
+      input.addEventListener("input", saveDraftIfNeeded);
+      input.addEventListener("change", saveDraftIfNeeded);
+    });
+  }
+
+  function handleGenerate() {
+    const year = parseInt(els.year.value, 10);
+    const month = parseInt(els.month.value, 10);
+
+    if (!Number.isInteger(year) || !Number.isInteger(month)) {
+      alert("年と月が未入力です。\n入力してから日付生成してください。");
+      return;
+    }
+
+    if (year < 1900 || year > 2200 || month < 1 || month > 12) {
+      alert("年または月が正しくありません。\n入力内容を確認してください。");
+      return;
+    }
+
+    if (rows.length > 0) {
+      const ok = confirm("現在の入力内容が消えます。\n日付を再生成してもよろしいですか？");
+      if (!ok) return;
+    }
+
+    generatedYear = String(year);
+    generatedMonth = String(month);
+    rows = makeRows(year, month);
+    renderRows();
+    updateSummary();
+    saveDraftIfNeeded();
+    setStatus(`${year}年${month}月の日付を生成しました。`);
+  }
+
+  function handleAttendanceReset() {
+    if (!rows.length) {
+      alert("リセットする勤怠入力がありません。");
+      return;
+    }
+
+    const ok = confirm("日別の勤怠入力をリセットします。\nよろしいですか？");
+    if (!ok) return;
+
+    rows = rows.map(row => ({ ...row, type: "", custom: "" }));
+    renderRows();
+    updateSummary();
+    removeDraft();
+    setStatus("日別の勤怠入力をリセットしました。");
+  }
+
+  function handleClearStorage() {
+    const ok = confirm("保存データをすべて削除します。\n時給・交通費・勤怠入力も消えます。\nよろしいですか？");
+    if (!ok) return;
+
+    localStorage.removeItem(SETTINGS_KEY);
+    localStorage.removeItem(DRAFT_KEY);
+
+    rows = [];
+    generatedYear = "";
+    generatedMonth = "";
+    els.year.value = "";
+    els.month.value = "";
+    els.wage.value = "";
+    els.fare.value = "";
+    els.output.value = "";
+
+    renderRows();
+    updateSummary();
+    setStatus("保存データを削除しました。");
+  }
+
+  function handleOutput() {
+    const validation = validateForOutput();
+    if (!validation.ok) {
+      alert(validation.message);
+      return;
+    }
+
+    if (validation.unselected.length) {
+      const msg = buildUnselectedMessage(validation.unselected);
+      const ok = confirm(msg);
+      if (!ok) return;
+    }
+
+    const result = buildOutputText(validation.validRows);
+    els.output.value = result;
+    saveSettings();
+    saveDraftIfNeeded();
+    setStatus("出力しました。内容を確認してからコピーしてください。");
+  }
+
+  async function handleCopy() {
+    const text = els.output.value.trim();
+    if (!text) {
+      alert("コピーする出力結果がありません。");
+      return;
+    }
+
+    const copied = await copyText(text);
+    if (!copied) {
+      alert("コピーに失敗しました。\n出力欄から手動でコピーしてください。");
+      return;
+    }
+
+    const reset = confirm("コピーしました。\n勤怠入力をリセットしますか？");
+    if (reset) {
+      if (rows.length) {
+        rows = rows.map(row => ({ ...row, type: "", custom: "" }));
+        renderRows();
+        updateSummary();
+        removeDraft();
+      }
+      setStatus("コピーしました。日別の勤怠入力をリセットしました。");
+    } else {
+      setStatus("コピーしました。");
+    }
+  }
+
+  function makeRows(year, month) {
+    const maxDay = new Date(year, month, 0).getDate();
+    return Array.from({ length: maxDay }, (_, i) => {
+      const day = i + 1;
+      const dow = new Date(year, month - 1, day).getDay();
+      return { day, dow, type: "", custom: "" };
+    });
+  }
+
+  function renderRows() {
+    if (!rows.length) {
+      els.daysList.innerHTML = `<div class="empty-note">年と月を入力して「日付生成」を押してください。</div>`;
+      return;
+    }
+
+    els.daysList.innerHTML = rows.map((row, index) => {
+      const dowClass = row.dow === 0 ? "sun" : row.dow === 6 ? "sat" : "";
+      const customShow = row.type === "custom" ? "show" : "";
+      return `
+        <div class="day-row ${dowClass}" data-index="${index}">
+          <div class="day-label">${row.day}(${weekdays[row.dow]})</div>
+          <div>
+            <label for="type-${index}">勤務区分</label>
+            <select id="type-${index}" class="type-select">
+              <option value="" ${row.type === "" ? "selected" : ""}>未入力</option>
+              <option value="rest" ${row.type === "rest" ? "selected" : ""}>休み</option>
+              <option value="9-16" ${row.type === "9-16" ? "selected" : ""}>${shiftMap["9-16"].label}</option>
+              <option value="9-13" ${row.type === "9-13" ? "selected" : ""}>${shiftMap["9-13"].label}</option>
+              <option value="13-16" ${row.type === "13-16" ? "selected" : ""}>${shiftMap["13-16"].label}</option>
+              <option value="custom" ${row.type === "custom" ? "selected" : ""}>直接入力</option>
+            </select>
+          </div>
+          <div class="custom-box ${customShow}">
+            <div class="custom-inner">
+              <label for="custom-${index}">勤務時間</label>
+              <input id="custom-${index}" class="custom-input" type="text" inputmode="decimal" placeholder="例: 8-14 / 9-15 1h" value="${escapeAttr(row.custom)}">
+            </div>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    els.daysList.querySelectorAll(".day-row").forEach(rowEl => {
+      const index = Number(rowEl.dataset.index);
+      const select = rowEl.querySelector(".type-select");
+      const customBox = rowEl.querySelector(".custom-box");
+      const customInput = rowEl.querySelector(".custom-input");
+
+      select.addEventListener("change", () => {
+        rows[index].type = select.value;
+        if (select.value !== "custom") {
+          rows[index].custom = "";
+          customInput.value = "";
+        }
+        customBox.classList.toggle("show", select.value === "custom");
+        updateSummary();
+        saveDraftIfNeeded();
+      });
+
+      customInput.addEventListener("input", () => {
+        rows[index].custom = customInput.value.trim();
+        updateSummary();
+        saveDraftIfNeeded();
+      });
+    });
+  }
+
+  function getRowCalc(row) {
+    if (shiftMap[row.type]) {
+      return { ok: true, isWork: true, display: shiftMap[row.type].output, hours: shiftMap[row.type].hours };
+    }
+
+    if (row.type === "custom") {
+      const parsed = parseCustomTime(row.custom);
+      if (!parsed.ok) {
+        return { ok: false, isWork: true, display: row.custom, hours: 0, reason: parsed.reason };
+      }
+      const display = parsed.hasManualBreak
+        ? `${fmtTime(parsed.start)}-${fmtTime(parsed.end)} ${fmtHours(parsed.breakHours)}h`
+        : `${fmtTime(parsed.start)}-${fmtTime(parsed.end)}`;
+      return { ok: true, isWork: true, display, hours: parsed.workHours };
+    }
+
+    return { ok: true, isWork: false, display: "", hours: 0 };
+  }
+
+  function parseCustomTime(text) {
+    const raw = String(text || "").trim();
+    const match = raw.match(/^(\d{1,2}(?:\.5)?)-(\d{1,2}(?:\.5)?)(?:\s+((?:\d{1,2}(?:\.5)?|\.5))h)?$/);
+    if (!match) return { ok: false, reason: "format" };
+
+    const start = Number(match[1]);
+    const end = Number(match[2]);
+    const hasManualBreak = match[3] !== undefined;
+
+    if (!isAllowedHalfHour(start) || !isAllowedHalfHour(end)) return { ok: false, reason: "range" };
+    if (start < 0 || end < 0 || start > 24 || end > 24) return { ok: false, reason: "range" };
+    if (start >= end) return { ok: false, reason: "order" };
+
+    const boundHours = end - start;
+    const autoBreakHours = boundHours >= 6.5 ? 1 : 0;
+    const breakHours = hasManualBreak ? Number(match[3]) : autoBreakHours;
+
+    if (!isAllowedHalfHour(breakHours) || breakHours < 0 || breakHours >= boundHours) {
+      return { ok: false, reason: "break" };
+    }
+
+    const workHours = boundHours - breakHours;
+
+    return { ok: true, start, end, boundHours, breakHours, workHours, hasManualBreak };
+  }
+
+  function isAllowedHalfHour(value) {
+    if (!Number.isFinite(value)) return false;
+    return Number.isInteger(value) || Number.isInteger(value - 0.5);
+  }
+
+  function updateSummary() {
+    let hours = 0;
+    let days = 0;
+    let hasCustomError = false;
+
+    rows.forEach(row => {
+      const calc = getRowCalc(row);
+      if (calc.isWork) {
+        days += 1;
+        hours += calc.hours;
+      }
+      if (!calc.ok) hasCustomError = true;
+    });
+
+    els.totalHours.textContent = `${fmtHours(hours)}h`;
+    els.workDays.textContent = `${days}日`;
+    els.inputWarning.classList.toggle("show", hasCustomError);
+  }
+
+  function validateForOutput() {
+    if (!rows.length) {
+      return { ok: false, message: "日付が生成されていません。\n年と月を入力してから日付生成してください。" };
+    }
+
+    const wageText = els.wage.value.trim();
+    const fareText = els.fare.value.trim();
+    const wage = Number(wageText);
+    const fare = Number(fareText);
+
+    if (!wageText && !fareText) {
+      return { ok: false, message: "時給と交通費が未入力です。\n入力してから出力してください。" };
+    }
+
+    if (!wageText || !Number.isFinite(wage) || wage <= 0) {
+      return { ok: false, message: "時給が未入力です。\n入力してから出力してください。" };
+    }
+
+    if (!fareText || !Number.isFinite(fare) || fare < 0) {
+      return { ok: false, message: "交通費が未入力です。\n入力してから出力してください。" };
+    }
+
+    const validRows = [];
+    const unselected = [];
+    const errors = [];
+
+    rows.forEach(row => {
+      if (row.type === "") {
+        unselected.push(row);
+        return;
+      }
+
+      if (row.type === "rest") return;
+
+      const calc = getRowCalc(row);
+      if (!calc.ok) {
+        errors.push(row);
+        return;
+      }
+
+      if (calc.isWork) validRows.push({ row, calc });
+    });
+
+    if (errors.length) {
+      const first = errors[0];
+      return { ok: false, message: `${first.day}(${weekdays[first.dow]}) の直接入力が正しくありません。\n「8-14」「8.5-14」「9-15 1h」のように入力してください。` };
+    }
+
+    if (!validRows.length) {
+      return { ok: false, message: "出勤日が入力されていません。\n勤怠を入力してから出力してください。" };
+    }
+
+    return { ok: true, wage, fare, validRows, unselected };
+  }
+
+  function buildUnselectedMessage(unselected) {
+    if (unselected.length <= 10) {
+      const days = unselected.map(row => `${row.day}(${weekdays[row.dow]})`).join(", ");
+      return `未入力の日があります。\n対象日：${days}\n\nこのまま出力しますか？`;
+    }
+    return `未入力の日が${unselected.length}日あります。\n\nこのまま出力しますか？`;
+  }
+
+  function buildOutputText(validRows) {
+    const wage = Number(els.wage.value);
+    const fare = Number(els.fare.value);
+
+    const lines = validRows.map(({ row, calc }) => {
+      return `${row.day}(${weekdays[row.dow]}) ${calc.display}(${fmtHours(calc.hours)})`;
+    });
+
+    const totalHours = validRows.reduce((sum, item) => sum + item.calc.hours, 0);
+    const workDayCount = validRows.length;
+
+    const basePay = Math.floor(wage * totalHours);
+    const farePay = Math.floor(fare * workDayCount);
+    const totalPay = basePay + farePay;
+
+    lines.push("");
+    lines.push(`${formatNumber(wage)}×${fmtHours(totalHours)}=${formatNumber(basePay)}`);
+    lines.push("");
+    lines.push(`${formatNumber(fare)}×${workDayCount}=${formatNumber(farePay)}`);
+    lines.push("");
+    lines.push(`合計 ${formatNumber(totalPay)}`);
+
+    return lines.join("\n");
+  }
+
+  async function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        // fallbackへ
+      }
+    }
+
+    try {
+      els.output.focus();
+      els.output.select();
+      const ok = document.execCommand("copy");
+      const selection = window.getSelection();
+      if (selection) selection.removeAllRanges();
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+
+  function loadSettings() {
+    try {
+      const raw = localStorage.getItem(SETTINGS_KEY);
+      if (!raw) return;
+      const settings = JSON.parse(raw);
+      if (settings.wage !== undefined) els.wage.value = settings.wage;
+      if (settings.fare !== undefined) els.fare.value = settings.fare;
+    } catch {
+      localStorage.removeItem(SETTINGS_KEY);
+    }
+  }
+
+  function saveSettings() {
+    const settings = { wage: els.wage.value.trim(), fare: els.fare.value.trim() };
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  }
+
+  function loadDraft() {
+    try {
+      const raw = localStorage.getItem(DRAFT_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      localStorage.removeItem(DRAFT_KEY);
+      return null;
+    }
+  }
+
+  function restoreDraft(draft) {
+    generatedYear = String(draft.year || "");
+    generatedMonth = String(draft.month || "");
+    els.year.value = generatedYear;
+    els.month.value = generatedMonth;
+    rows = draft.rows.map(row => ({
+      day: Number(row.day),
+      dow: Number(row.dow),
+      type: String(row.type || ""),
+      custom: String(row.custom || "")
+    }));
+    renderRows();
+    updateSummary();
+  }
+
+  function saveDraftIfNeeded() {
+    saveSettings();
+
+    if (!rows.length) {
+      removeDraft();
+      return;
+    }
+
+    const hasAttendanceInput = rows.some(row => row.type !== "" || row.custom !== "");
+    if (!hasAttendanceInput) {
+      removeDraft();
+      return;
+    }
+
+    const draft = {
+      year: generatedYear || els.year.value.trim(),
+      month: generatedMonth || els.month.value.trim(),
+      rows
+    };
+
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+  }
+
+  function removeDraft() {
+    localStorage.removeItem(DRAFT_KEY);
+  }
+
+  function fmtHours(value) {
+    const rounded = Math.round((value + Number.EPSILON) * 10) / 10;
+    return Number.isInteger(rounded) ? String(rounded) : String(rounded);
+  }
+
+  function fmtTime(value) {
+    const rounded = Math.round((value + Number.EPSILON) * 10) / 10;
+    return Number.isInteger(rounded) ? String(rounded) : String(rounded);
+  }
+
+  function formatNumber(value) {
+    const num = Math.floor(Number(value) || 0);
+    return num.toLocaleString("ja-JP");
+  }
+
+  function escapeAttr(value) {
+    return String(value || "").replace(/[&<>"']/g, char => {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char];
+    });
+  }
+
+  function setStatus(message) {
+    els.status.textContent = message;
+  }
+})();
+</script>
+</body>
+</html>
