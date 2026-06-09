@@ -160,7 +160,7 @@
 
   .day-row {
     display: grid;
-    grid-template-columns: 84px minmax(170px, 1fr) minmax(180px, 1.1fr);
+    grid-template-columns: 84px minmax(160px, 1fr) minmax(180px, 1.1fr) minmax(170px, .9fr);
     gap: 10px;
     align-items: center;
     border: 1px solid var(--line);
@@ -190,6 +190,86 @@
 
   .custom-box { display: none; }
   .custom-box.show { display: block; }
+
+  .import-area {
+    min-height: 170px;
+    resize: vertical;
+    white-space: pre;
+    line-height: 1.5;
+  }
+
+  .fare-box {
+    border: 1px solid #e6edf5;
+    border-radius: 12px;
+    padding: 10px;
+    background: #fbfdff;
+  }
+
+  .fare-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .fare-title {
+    margin: 0;
+    font-size: .82rem;
+    color: var(--sub);
+  }
+
+  .switch {
+    position: relative;
+    display: inline-flex;
+    width: 54px;
+    height: 30px;
+    flex: 0 0 auto;
+  }
+
+  .switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+  }
+
+  .slider {
+    position: absolute;
+    inset: 0;
+    border-radius: 999px;
+    background: #d8e1ec;
+    cursor: pointer;
+    transition: .15s ease;
+  }
+
+  .slider::before {
+    content: "";
+    position: absolute;
+    width: 24px;
+    height: 24px;
+    left: 3px;
+    top: 3px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 2px 8px rgba(31, 41, 55, .18);
+    transition: .15s ease;
+  }
+
+  .switch input:checked + .slider {
+    background: var(--accent);
+  }
+
+  .switch input:checked + .slider::before {
+    transform: translateX(24px);
+  }
+
+  .fare-input-wrap {
+    display: none;
+    margin-top: 8px;
+  }
+
+  .fare-input-wrap.show {
+    display: block;
+  }
 
   .custom-inner {
     display: grid;
@@ -355,6 +435,18 @@
       <p class="hint">交通費は、出勤扱いの日数分だけ加算します。</p>
     </section>
 
+
+    <section class="card" aria-labelledby="importTitle">
+      <h2 id="importTitle" class="section-title">シフトテキスト取込</h2>
+      <label for="importText">シフト管理アプリの出力を貼り付け</label>
+      <textarea id="importText" class="import-area" placeholder="06/01（月）09:00 - 13:00&#10;06/02（火）09:00 - 16:00"></textarea>
+      <div class="footer-actions">
+        <button id="importBtn" type="button">貼り付け内容を反映</button>
+        <button id="clearImportBtn" type="button" class="secondary">取込欄クリア</button>
+      </div>
+      <p class="hint">対象月の日付を生成してから使ってください。読み取れた日付だけ、日別勤怠入力へ反映します。</p>
+    </section>
+
     <section class="card" aria-labelledby="attendanceTitle">
       <h2 id="attendanceTitle" class="section-title">日別勤怠入力</h2>
       <div id="daysList" class="days-list">
@@ -374,7 +466,7 @@
           <div id="workDays" class="value">0日</div>
         </div>
       </div>
-      <div id="inputWarning" class="inline-warning">※直接入力にエラーがあります</div>
+      <div id="inputWarning" class="inline-warning">※直接入力または交通費上書きにエラーがあります</div>
 
       <div class="footer-actions">
         <button id="outputBtn" type="button">テキスト出力</button>
@@ -391,8 +483,9 @@
 (() => {
   "use strict";
 
-  const SETTINGS_KEY = "salary_v1_settings";
-  const DRAFT_KEY = "salary_v1_draft";
+  const SETTINGS_KEY = "salary_v2_settings";
+  const LEGACY_SETTINGS_KEY = "salary_v1_settings";
+  const DRAFT_KEY = "salary_v2_draft";
   const weekdays = ["日", "月", "火", "水", "木", "金", "土"];
 
   const shiftMap = {
@@ -409,6 +502,9 @@
     generate: document.getElementById("generateBtn"),
     resetAttendance: document.getElementById("resetAttendanceBtn"),
     clearStorage: document.getElementById("clearStorageBtn"),
+    importText: document.getElementById("importText"),
+    importBtn: document.getElementById("importBtn"),
+    clearImportBtn: document.getElementById("clearImportBtn"),
     daysList: document.getElementById("daysList"),
     totalHours: document.getElementById("totalHours"),
     workDays: document.getElementById("workDays"),
@@ -450,6 +546,11 @@
     els.clearStorage.addEventListener("click", handleClearStorage);
     els.outputBtn.addEventListener("click", handleOutput);
     els.copyBtn.addEventListener("click", handleCopy);
+    els.importBtn.addEventListener("click", handleImportShifts);
+    els.clearImportBtn.addEventListener("click", () => {
+      els.importText.value = "";
+      setStatus("取込欄をクリアしました。");
+    });
 
     [els.wage, els.fare].forEach(input => {
       input.addEventListener("input", () => {
@@ -502,7 +603,7 @@
     const ok = confirm("日別の勤怠入力をリセットします。\nよろしいですか？");
     if (!ok) return;
 
-    rows = rows.map(row => ({ ...row, type: "", custom: "" }));
+    rows = rows.map(row => ({ ...row, type: "", custom: "", fareOverride: false, fareValue: "" }));
     renderRows();
     updateSummary();
     removeDraft();
@@ -566,7 +667,7 @@
     const reset = confirm("コピーしました。\n勤怠入力をリセットしますか？");
     if (reset) {
       if (rows.length) {
-        rows = rows.map(row => ({ ...row, type: "", custom: "" }));
+        rows = rows.map(row => ({ ...row, type: "", custom: "", fareOverride: false, fareValue: "" }));
         renderRows();
         updateSummary();
         removeDraft();
@@ -582,7 +683,7 @@
     return Array.from({ length: maxDay }, (_, i) => {
       const day = i + 1;
       const dow = new Date(year, month - 1, day).getDay();
-      return { day, dow, type: "", custom: "" };
+      return { day, dow, type: "", custom: "", fareOverride: false, fareValue: "" };
     });
   }
 
@@ -615,6 +716,19 @@
               <input id="custom-${index}" class="custom-input" type="text" inputmode="decimal" placeholder="例: 8-14 / 9-15 1h" value="${escapeAttr(row.custom)}">
             </div>
           </div>
+          <div class="fare-box">
+            <div class="fare-head">
+              <p class="fare-title">交通費上書き</p>
+              <label class="switch" aria-label="${row.day}日の交通費上書き">
+                <input class="fare-toggle" type="checkbox" ${row.fareOverride ? "checked" : ""}>
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div class="fare-input-wrap ${row.fareOverride ? "show" : ""}">
+              <label for="fare-${index}">この日の交通費</label>
+              <input id="fare-${index}" class="fare-input" type="number" inputmode="numeric" min="0" step="1" placeholder="例: 700" value="${escapeAttr(row.fareValue)}">
+            </div>
+          </div>
         </div>
       `;
     }).join("");
@@ -624,6 +738,9 @@
       const select = rowEl.querySelector(".type-select");
       const customBox = rowEl.querySelector(".custom-box");
       const customInput = rowEl.querySelector(".custom-input");
+      const fareToggle = rowEl.querySelector(".fare-toggle");
+      const fareWrap = rowEl.querySelector(".fare-input-wrap");
+      const fareInput = rowEl.querySelector(".fare-input");
 
       select.addEventListener("change", () => {
         rows[index].type = select.value;
@@ -638,6 +755,23 @@
 
       customInput.addEventListener("input", () => {
         rows[index].custom = customInput.value.trim();
+        updateSummary();
+        saveDraftIfNeeded();
+      });
+
+      fareToggle.addEventListener("change", () => {
+        rows[index].fareOverride = fareToggle.checked;
+        fareWrap.classList.toggle("show", fareToggle.checked);
+        if (!fareToggle.checked) {
+          rows[index].fareValue = "";
+          fareInput.value = "";
+        }
+        updateSummary();
+        saveDraftIfNeeded();
+      });
+
+      fareInput.addEventListener("input", () => {
+        rows[index].fareValue = fareInput.value.trim();
         updateSummary();
         saveDraftIfNeeded();
       });
@@ -704,6 +838,8 @@
       if (calc.isWork) {
         days += 1;
         hours += calc.hours;
+        const fareCalc = getFareCalc(row, Number(els.fare.value));
+        if (!fareCalc.ok) hasCustomError = true;
       }
       if (!calc.ok) hasCustomError = true;
     });
@@ -738,6 +874,7 @@
     const validRows = [];
     const unselected = [];
     const errors = [];
+    const fareErrors = [];
 
     rows.forEach(row => {
       if (row.type === "") {
@@ -753,7 +890,14 @@
         return;
       }
 
-      if (calc.isWork) validRows.push({ row, calc });
+      if (calc.isWork) {
+        const fareCalc = getFareCalc(row, fare);
+        if (!fareCalc.ok) {
+          fareErrors.push(row);
+          return;
+        }
+        validRows.push({ row, calc, fare: fareCalc });
+      }
     });
 
     if (errors.length) {
@@ -778,7 +922,7 @@
 
   function buildOutputText(validRows) {
     const wage = Number(els.wage.value);
-    const fare = Number(els.fare.value);
+    const defaultFare = Number(els.fare.value);
 
     const lines = validRows.map(({ row, calc }) => {
       return `${row.day}(${weekdays[row.dow]}) ${calc.display}(${fmtHours(calc.hours)})`;
@@ -786,19 +930,174 @@
 
     const totalHours = validRows.reduce((sum, item) => sum + item.calc.hours, 0);
     const workDayCount = validRows.length;
-
     const basePay = Math.floor(wage * totalHours);
-    const farePay = Math.floor(fare * workDayCount);
+
+    const hasFareOverride = validRows.some(item => item.fare.isOverride);
+    const farePay = validRows.reduce((sum, item) => sum + item.fare.amount, 0);
     const totalPay = basePay + farePay;
 
     lines.push("");
     lines.push(`${formatNumber(wage)}×${fmtHours(totalHours)}=${formatNumber(basePay)}`);
     lines.push("");
-    lines.push(`${formatNumber(fare)}×${workDayCount}=${formatNumber(farePay)}`);
+
+    if (hasFareOverride) {
+      const groups = buildFareGroups(validRows, defaultFare);
+      groups.forEach(group => {
+        lines.push(`${formatNumber(group.amount)}×${group.count}=${formatNumber(group.amount * group.count)}`);
+      });
+      lines.push(`交通費合計 ${formatNumber(farePay)}`);
+    } else {
+      lines.push(`${formatNumber(defaultFare)}×${workDayCount}=${formatNumber(farePay)}`);
+    }
+
     lines.push("");
     lines.push(`合計 ${formatNumber(totalPay)}`);
 
     return lines.join("\n");
+  }
+
+  function buildFareGroups(validRows, defaultFare) {
+    const groups = [];
+    validRows.forEach(item => {
+      const amount = item.fare.amount;
+      let group = groups.find(g => g.amount === amount);
+      if (!group) {
+        group = { amount, count: 0 };
+        groups.push(group);
+      }
+      group.count += 1;
+    });
+    return groups;
+  }
+
+  function getFareCalc(row, defaultFare) {
+    if (!row.fareOverride) {
+      return { ok: true, amount: Math.floor(defaultFare), isOverride: false };
+    }
+
+    const raw = String(row.fareValue ?? "").trim();
+    if (raw === "") return { ok: false };
+    const value = Number(raw);
+    if (!Number.isFinite(value) || value < 0) return { ok: false };
+    return { ok: true, amount: Math.floor(value), isOverride: true };
+  }
+
+
+  function handleImportShifts() {
+    if (!rows.length) {
+      alert("日付が生成されていません。\n年と月を入力してから日付生成してください。");
+      return;
+    }
+
+    const text = els.importText.value.trim();
+    if (!text) {
+      alert("取り込むシフトテキストがありません。\nシフト管理アプリの出力を貼り付けてください。");
+      return;
+    }
+
+    const result = parseShiftImport(text);
+    if (result.errors.length) {
+      alert(buildImportErrorMessage(result.errors));
+      return;
+    }
+
+    if (!result.items.length) {
+      alert("読み取れるシフトがありませんでした。\n「06/01（月）09:00 - 13:00」のような形式で貼り付けてください。");
+      return;
+    }
+
+    const duplicated = findDuplicateDays(result.items);
+    if (duplicated.length) {
+      alert(`同じ日付のシフトが複数あります。\n対象日：${duplicated.map(day => `${day}日`).join(", ")}\n修正してから反映してください。`);
+      return;
+    }
+
+    const targetRows = result.items.map(item => rows[item.day - 1]).filter(Boolean);
+    const hasExisting = targetRows.some(row => row.type !== "" || row.custom !== "");
+    if (hasExisting) {
+      const ok = confirm("既に入力済みの日があります。\n貼り付け内容で上書きして反映しますか？");
+      if (!ok) return;
+    }
+
+    result.items.forEach(item => {
+      const row = rows[item.day - 1];
+      if (!row) return;
+      const key = `${fmtTime(item.start)}-${fmtTime(item.end)}`;
+      if (shiftMap[key]) {
+        row.type = key;
+        row.custom = "";
+      } else {
+        row.type = "custom";
+        row.custom = key;
+      }
+    });
+
+    renderRows();
+    updateSummary();
+    saveDraftIfNeeded();
+    setStatus(`${result.items.length}件のシフトを反映しました。`);
+  }
+
+  function parseShiftImport(text) {
+    const items = [];
+    const errors = [];
+    const month = Number(generatedMonth || els.month.value);
+    const maxDay = rows.length;
+    const lines = text.split(/\r?\n/);
+
+    lines.forEach((line, index) => {
+      const raw = line.trim();
+      if (!raw) return;
+
+      const match = raw.match(/^(\d{1,2})\/(\d{1,2})\s*[（(][^）)]*[）)]\s*(\d{1,2}):(\d{2})\s*[-－ー???～~]\s*(\d{1,2}):(\d{2})/);
+      if (!match) return;
+
+      const parsedMonth = Number(match[1]);
+      const day = Number(match[2]);
+      const startHour = Number(match[3]);
+      const startMinute = Number(match[4]);
+      const endHour = Number(match[5]);
+      const endMinute = Number(match[6]);
+
+      if (parsedMonth !== month) {
+        errors.push(`${index + 1}行目：対象月と違う月のシフトです。`);
+        return;
+      }
+
+      if (!Number.isInteger(day) || day < 1 || day > maxDay) {
+        errors.push(`${index + 1}行目：日付が対象月の範囲外です。`);
+        return;
+      }
+
+      if (![0, 30].includes(startMinute) || ![0, 30].includes(endMinute)) {
+        errors.push(`${index + 1}行目：30分単位ではない時刻があります。`);
+        return;
+      }
+
+      const start = startHour + startMinute / 60;
+      const end = endHour + endMinute / 60;
+
+      if (!isAllowedHalfHour(start) || !isAllowedHalfHour(end) || start < 0 || end > 24 || start >= end) {
+        errors.push(`${index + 1}行目：勤務時間が正しくありません。`);
+        return;
+      }
+
+      items.push({ day, start, end });
+    });
+
+    return { items, errors };
+  }
+
+  function buildImportErrorMessage(errors) {
+    const shown = errors.slice(0, 5).join("\n");
+    const rest = errors.length > 5 ? `\nほか${errors.length - 5}件のエラーがあります。` : "";
+    return `シフトテキストを反映できませんでした。\n${shown}${rest}`;
+  }
+
+  function findDuplicateDays(items) {
+    const counts = new Map();
+    items.forEach(item => counts.set(item.day, (counts.get(item.day) || 0) + 1));
+    return [...counts.entries()].filter(([, count]) => count > 1).map(([day]) => day);
   }
 
   async function copyText(text) {
@@ -825,7 +1124,8 @@
 
   function loadSettings() {
     try {
-      const raw = localStorage.getItem(SETTINGS_KEY);
+      let raw = localStorage.getItem(SETTINGS_KEY);
+      if (!raw) raw = localStorage.getItem(LEGACY_SETTINGS_KEY);
       if (!raw) return;
       const settings = JSON.parse(raw);
       if (settings.wage !== undefined) els.wage.value = settings.wage;
@@ -859,7 +1159,9 @@
       day: Number(row.day),
       dow: Number(row.dow),
       type: String(row.type || ""),
-      custom: String(row.custom || "")
+      custom: String(row.custom || ""),
+      fareOverride: Boolean(row.fareOverride),
+      fareValue: String(row.fareValue || "")
     }));
     renderRows();
     updateSummary();
@@ -873,7 +1175,7 @@
       return;
     }
 
-    const hasAttendanceInput = rows.some(row => row.type !== "" || row.custom !== "");
+    const hasAttendanceInput = rows.some(row => row.type !== "" || row.custom !== "" || row.fareOverride || row.fareValue !== "");
     if (!hasAttendanceInput) {
       removeDraft();
       return;
