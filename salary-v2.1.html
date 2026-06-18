@@ -444,7 +444,7 @@
         <button id="importBtn" type="button">貼り付け内容を反映</button>
         <button id="clearImportBtn" type="button" class="secondary">取込欄クリア</button>
       </div>
-      <p class="hint">対象月の日付を生成してから使ってください。読み取れた日付だけ、日別勤怠入力へ反映します。</p>
+      <p class="hint">対象月の日付を生成してから使ってください。7:00?17:00の範囲外のシフトは取込・直接入力ともに対象外です。</p>
     </section>
 
     <section class="card" aria-labelledby="attendanceTitle">
@@ -713,7 +713,7 @@
           <div class="custom-box ${customShow}">
             <div class="custom-inner">
               <label for="custom-${index}">勤務時間</label>
-              <input id="custom-${index}" class="custom-input" type="text" inputmode="decimal" placeholder="例: 8-14 / 9-15 1h" value="${escapeAttr(row.custom)}">
+              <input id="custom-${index}" class="custom-input" type="text" inputmode="decimal" placeholder="例: 9-15 / 9-15 1h" value="${escapeAttr(row.custom)}">
             </div>
           </div>
           <div class="fare-box">
@@ -810,6 +810,10 @@
     if (start < 0 || end < 0 || start > 24 || end > 24) return { ok: false, reason: "range" };
     if (start >= end) return { ok: false, reason: "order" };
 
+    // このツールは7:00?17:00内のシフトだけを対象にする。
+    // 直接入力でも、範囲外の時間はエラーとして弾く。
+    if (start < 7 || end > 17) return { ok: false, reason: "window" };
+
     const boundHours = end - start;
     const autoBreakHours = boundHours >= 6.5 ? 1 : 0;
     const breakHours = hasManualBreak ? Number(match[3]) : autoBreakHours;
@@ -902,7 +906,7 @@
 
     if (errors.length) {
       const first = errors[0];
-      return { ok: false, message: `${first.day}(${weekdays[first.dow]}) の直接入力が正しくありません。\n「8-14」「8.5-14」「9-15 1h」のように入力してください。` };
+      return { ok: false, message: `${first.day}(${weekdays[first.dow]}) の直接入力が正しくありません。\n7:00?17:00の範囲で、「9-15」「9-15 1h」のように入力してください。` };
     }
 
     if (!validRows.length) {
@@ -1002,13 +1006,17 @@
     }
 
     if (!result.items.length) {
-      alert("読み取れるシフトがありませんでした。\n「06/01（月）09:00 - 13:00」のような形式で貼り付けてください。");
+      if (result.ignored.length) {
+        alert("7:00?17:00の範囲内で読み取れるシフトがありませんでした。\n範囲から外れるシフトは取込時に無視されます。");
+      } else {
+        alert("読み取れるシフトがありませんでした。\n「06/01（月）09:00 - 13:00」または「6/1 9-13」のような形式で貼り付けてください。");
+      }
       return;
     }
 
     const duplicated = findDuplicateDays(result.items);
     if (duplicated.length) {
-      alert(`同じ日付のシフトが複数あります。\n対象日：${duplicated.map(day => `${day}日`).join(", ")}\n修正してから反映してください。`);
+      alert(`同じ日付の有効シフトが複数あります。\n対象日：${duplicated.map(day => `${day}日`).join(", ")}\n7:00?17:00の範囲内に複数ある場合は、修正してから反映してください。`);
       return;
     }
 
@@ -1035,12 +1043,16 @@
     renderRows();
     updateSummary();
     saveDraftIfNeeded();
-    setStatus(`${result.items.length}件のシフトを反映しました。`);
+
+    const ignoredCount = result.ignored.length;
+    const ignoredText = ignoredCount ? `（7:00?17:00範囲外 ${ignoredCount}件を無視）` : "";
+    setStatus(`${result.items.length}件のシフトを反映しました。${ignoredText}`);
   }
 
   function parseShiftImport(text) {
     const items = [];
     const errors = [];
+    const ignored = [];
     const month = Number(generatedMonth || els.month.value);
     const maxDay = rows.length;
     const lines = text.split(/\r?\n/);
@@ -1049,15 +1061,19 @@
       const raw = line.trim();
       if (!raw) return;
 
-      const match = raw.match(/^(\d{1,2})\/(\d{1,2})\s*[（(][^）)]*[）)]\s*(\d{1,2}):(\d{2})\s*[-－ー???～~]\s*(\d{1,2}):(\d{2})/);
+      // 対応例：
+      // 06/01（月）09:00 - 13:00
+      // 6/1 9-13
+      // 6/1 9:00-16:00
+      const match = raw.match(/^(\d{1,2})\/(\d{1,2})(?:\s*[（(][^）)]*[）)])?\s*(\d{1,2})(?::(\d{2}))?\s*[-－ー???～~]\s*(\d{1,2})(?::(\d{2}))?/);
       if (!match) return;
 
       const parsedMonth = Number(match[1]);
       const day = Number(match[2]);
       const startHour = Number(match[3]);
-      const startMinute = Number(match[4]);
+      const startMinute = match[4] === undefined ? 0 : Number(match[4]);
       const endHour = Number(match[5]);
-      const endMinute = Number(match[6]);
+      const endMinute = match[6] === undefined ? 0 : Number(match[6]);
 
       if (parsedMonth !== month) {
         errors.push(`${index + 1}行目：対象月と違う月のシフトです。`);
@@ -1082,10 +1098,17 @@
         return;
       }
 
+      // 別バイトなど、通常の取込対象外の時間帯を除外する。
+      // 7:00?17:00の範囲から外れるシフトは、同日であっても反映しない。
+      if (start < 7 || end > 17) {
+        ignored.push({ line: index + 1, day, start, end });
+        return;
+      }
+
       items.push({ day, start, end });
     });
 
-    return { items, errors };
+    return { items, errors, ignored };
   }
 
   function buildImportErrorMessage(errors) {
